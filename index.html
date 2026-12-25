@@ -1,28 +1,18 @@
 <!doctype html>
-<html lang="en">
+<html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GoYomi · 9×9</title>
-<meta name="description" content="Learn Go by playing. 9×9 games against an opponent that scales from beginner to strong, with a coach that grades and explains every move.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ацуми · 9×9</title>
+<meta name="description" content="Ацуми: го с тренером, который объясняет каждый ход. Партии против ИИ на досках 9×9, 13×13 и 19×19, задачи и джосеки.">
 <meta name="theme-color" content="#dcb066">
-<link rel="canonical" href="https://killedbyapixel.github.io/GoYomi/">
+<link rel="canonical" href="https://johndijon.github.io/atsumi/">
 
-<!-- Social sharing (Open Graph is used by Facebook, Discord, Slack, LinkedIn…; Twitter reads its own tags first) -->
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="GoYomi">
-<meta property="og:title" content="GoYomi · Learn 9×9 Go with a coach that explains every move">
-<meta property="og:description" content="Free, in your browser. Play an opponent that scales from beginner to strong, with hints, move grades and plain-language explanations.">
-<meta property="og:url" content="https://killedbyapixel.github.io/GoYomi/">
-<meta property="og:image" content="https://killedbyapixel.github.io/GoYomi/social.png">
-<meta property="og:image:width" content="1774">
-<meta property="og:image:height" content="887">
-<meta property="og:image:alt" content="A 9×9 Go board next to the GoYomi coach panel and game graph">
-<meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="GoYomi · Learn 9×9 Go with a coach that explains every move">
-<meta name="twitter:description" content="Free, in your browser. Play an opponent that scales from beginner to strong, with hints, move grades and plain-language explanations.">
-<meta name="twitter:image" content="https://killedbyapixel.github.io/GoYomi/social.png">
-<meta name="twitter:image:alt" content="A 9×9 Go board next to the GoYomi coach panel and game graph">
+<meta property="og:site_name" content="Ацуми">
+<meta property="og:title" content="Ацуми · го с тренером, который объясняет каждый ход">
+<meta property="og:description" content="Бесплатно, в браузере. Партии против ИИ, задачи и джосеки с объяснениями на русском.">
+<meta property="og:url" content="https://johndijon.github.io/atsumi/">
 
 <link rel="icon" type="image/png" sizes="32x32" href="icon-32.png">
 <link rel="icon" type="image/png" sizes="512x512" href="icon.png">
@@ -31,17 +21,17 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="GoYomi">
+<meta name="apple-mobile-web-app-title" content="Ацуми">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="stylesheet" href="style.css">
 <script type="module" src="src/app.js"></script>
 </head>
-<body>
-<noscript><p style="margin:24px;font:16px system-ui">GoYomi needs JavaScript to run. Please enable it, or open the page in a current browser.</p></noscript>
+<body data-tab="play">
+<noscript><p style="margin:24px;font:16px system-ui">Ацуми работает на JavaScript: включите его или откройте страницу в современном браузере.</p></noscript>
 <div class="app">
   <main class="board-col">
     <header class="topbar">
-      <h1 class="brand">GoYomi <span>9×9</span></h1>
+      <h1 class="brand">Ацуми <span>9×9</span></h1>
       <button id="coachBadge" class="coach-badge" type="button" hidden></button>
       <div class="players">
         <div class="player" id="pBlack" title="Captured stones">
@@ -97,7 +87,7 @@
       <div id="threatBox" class="threat-box" hidden></div>
     </section>
 
-    <section class="card">
+    <section class="card" id="graphCard">
       <h2>Game graph <span class="muted small">click to jump</span></h2>
       <div id="graph" class="graph" role="img" aria-label="Game graph: the expected score after each move, with mistakes marked. Click it to jump to a move; the arrow keys step through the game."></div>
       <div class="legend">
@@ -107,17 +97,19 @@
       </div>
       <div id="review" class="review"></div>
     </section>
-
-    <details class="card fold-card" id="showCard">
-      <summary><h2>Show on board</h2></summary>
-      <div id="toggles" class="toggles"></div>
-    </details>
   </aside>
 
-  <div class="more">
-    <details class="card fold-card" id="trainerCard">
-      <summary><h2>Тренажёр</h2></summary>
-      <p class="muted help">Ваши ошибки из партий против ИИ сохраняются здесь как задачи: найдите ход сильнее. Решённая задача возвращается через растущие промежутки (1, 3, 7, 16 дней…), нерешённая — завтра.</p>
+  <section class="pane train-home" id="trainHome" aria-labelledby="trainTitle">
+    <h1 class="pane-title" id="trainTitle">Тренажёр</h1>
+
+    <section class="card today" id="todayCard">
+      <h2>На сегодня</h2>
+      <div id="todayList" class="today-list"></div>
+    </section>
+
+    <section class="card" id="mistakesCard">
+      <h2>Мои ошибки</h2>
+      <p class="muted help">Ваши ошибки из партий против ИИ становятся задачами: найдите ход сильнее. Решённая задача возвращается через растущие промежутки (1, 3, 7, 16 дней…), нерешённая — завтра.</p>
       <div class="settings">
         <label>Сложность <select id="drillLevel">
           <option value="all">Все</option>
@@ -126,20 +118,37 @@
           <option value="hard">Трудные</option>
         </select></label>
       </div>
-      <div class="row"><button id="btnDrill" disabled>Решать задачи</button></div>
+      <div class="row"><button id="btnDrill" class="primary" disabled>Решать</button></div>
       <small class="muted help" id="trainerNote" role="status"></small>
-      <p class="fb-part"><b>Сборники задач</b></p>
+    </section>
+
+    <section class="card" id="problemsCard">
+      <h2>Задачи</h2>
       <div class="settings">
         <label>Уровень <select id="tsLevel"></select></label>
         <label>Тема <select id="tsTag"><option value="all">Все темы</option></select></label>
       </div>
-      <div class="row"><button id="btnTs">Решать задачи из сборника</button><button id="btnTsLevel" hidden></button></div>
+      <div class="row"><button id="btnTs" class="primary">Решать</button><button id="btnTsLevel" hidden></button></div>
       <small class="muted help" id="tsNote" role="status"></small>
       <div id="tsStats" hidden></div>
-    </details>
+    </section>
 
-    <details class="card fold-card" id="settingsCard">
-      <summary><h2>Settings</h2></summary>
+    <section class="card" id="josekiCard">
+      <h2>Джосеки</h2>
+      <p class="muted help">Ходы угловых розыгрышей по словарю: найдите верное продолжение за чёрных.</p>
+      <div class="settings">
+        <label>Уровень <select id="jsLevel"></select></label>
+      </div>
+      <div class="row"><button id="btnJs" class="primary">Решать</button></div>
+      <small class="muted help" id="jsNote" role="status"></small>
+    </section>
+  </section>
+
+  <section class="pane more" id="morePane" aria-labelledby="moreTitle">
+    <h1 class="pane-title" id="moreTitle">Ещё</h1>
+
+    <section class="card" id="settingsCard">
+      <h2>Настройки</h2>
       <div class="settings">
         <label>AI strength <select id="optLevel"></select></label>
         <label>Coach depth
@@ -181,14 +190,26 @@
         </div>
         <small class="muted help" id="josekiNote" role="status"></small>
       </div>
-    </details>
+    </section>
+
+    <section class="card" id="showCard">
+      <h2>Показывать на доске</h2>
+      <div id="toggles" class="toggles"></div>
+    </section>
 
     <footer class="credits">
-      © 2026 Frank Force · <a href="https://github.com/KilledByAPixel/GoYomi" target="_blank" rel="noopener">Free and open source on GitHub</a><br>
-      The AI and coach use a <a href="https://github.com/lightvector/KataGo" target="_blank" rel="noopener">KataGo</a> network.
+      Ацуми основана на <a href="https://github.com/KilledByAPixel/GoYomi" target="_blank" rel="noopener">GoYomi</a> © 2026 Frank Force (GPL-3.0) ·
+      <a href="https://github.com/JohnDijon/atsumi" target="_blank" rel="noopener">исходный код</a><br>
+      ИИ и тренер используют сеть <a href="https://github.com/lightvector/KataGo" target="_blank" rel="noopener">KataGo</a>.
     </footer>
-  </div>
+  </section>
 </div>
+
+<nav class="tabbar" id="tabbar" aria-label="Разделы">
+  <button type="button" data-tab="play"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="10" r="5.5" fill="currentColor"/><circle cx="15.5" cy="14.5" r="5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>Игра</button>
+  <button type="button" data-tab="train"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/></svg>Тренажёр<i class="tab-dot" id="trainDot" hidden></i></button>
+  <button type="button" data-tab="more"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="19" cy="12" r="2" fill="currentColor"/></svg>Ещё</button>
+</nav>
 
 <dialog id="newGameDlg">
   <form method="dialog">

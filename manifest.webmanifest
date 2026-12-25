@@ -1,7 +1,7 @@
 {
-  "name": "GoYomi",
-  "short_name": "GoYomi",
-  "description": "Игра в го с тренером, который объясняет каждый ход.",
+  "name": "Ацуми",
+  "short_name": "Ацуми",
+  "description": "Го с тренером, который объясняет каждый ход: партии, задачи и джосеки.",
   "lang": "ru",
   "start_url": "./",
   "scope": "./",
@@ -9,7 +9,16 @@
   "background_color": "#f1ece2",
   "theme_color": "#dcb066",
   "icons": [
-    { "src": "icon-180.png", "sizes": "180x180", "type": "image/png" },
-    { "src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+    {
+      "src": "icon-180.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
   ]
 }

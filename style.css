@@ -34,6 +34,8 @@
 }
 
 * { box-sizing: border-box; }
+/* hidden wins over the display of flex and grid rows. */
+[hidden] { display: none !important; }
 html, body { margin: 0; background: var(--bg); color: var(--ink); }
 body { font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 button, select, input { font: inherit; color: inherit; }
@@ -44,44 +46,75 @@ kbd {
 .muted { color: var(--muted); }
 .small { font-size: 12px; font-weight: 400; }
 
-/* Beside the board: what's used while playing (.side). Below it: settings and
-   reference (.more), so the sidebar isn't a long column next to empty space.
-   One column on narrow screens, in page order. */
+/* One phone-sized column, centred on wider screens, and three tabs at the
+   bottom: Игра (board, coach, graph), Тренажёр (home cards, or the board and
+   the problem bar while a session runs), Ещё (settings). body[data-tab] and
+   body.in-session decide what shows. */
+:root { --col: 560px; --tabbar: 58px; --safe-b: env(safe-area-inset-bottom, 0px); }
+body { padding-top: env(safe-area-inset-top, 0px); }
 .app {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 380px;
-  grid-template-rows: auto 1fr;
-  grid-template-areas: "board side" "more side";
-  gap: 22px;
-  max-width: 1320px;
-  margin: 0 auto;
-  padding: 14px 18px 40px;
+  display: flex; flex-direction: column; gap: 14px;
+  max-width: var(--col); margin: 0 auto;
+  padding: 10px 14px calc(var(--tabbar) + var(--safe-b) + 24px);
 }
-.board-col { grid-area: board; }
-.side { grid-area: side; align-self: start; }
-.more {
-  grid-area: more; align-self: start; justify-self: center;
-  width: 100%; max-width: max(min(100%, calc(var(--vh) - 170px)), 720px);
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; align-items: start;
+.side, .pane { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.pane-title { font-size: 22px; font-weight: 750; margin: 4px 2px 0; }
+.coach-badge:not([hidden]) { display: inline-block; }
+
+body:not([data-tab="play"]):not(.in-session) .board-col,
+body:not([data-tab="play"]):not(.in-session) .side,
+body[data-tab="more"] .board-col, body[data-tab="more"] .side,
+body:not([data-tab="train"]) .train-home, body[data-tab="train"].in-session .train-home,
+body:not([data-tab="more"]) .more { display: none; }
+/* A session on the board: no new game or resigning, and no game graph. */
+.in-session #btnNew, .in-session #btnResign, .in-session #graphCard { display: none; }
+
+.tabbar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+  display: flex; justify-content: center;
+  background: color-mix(in srgb, var(--card) 92%, transparent);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  border-top: 1px solid var(--line);
+  padding-bottom: var(--safe-b);
 }
-.more .credits { grid-column: 1 / -1; }
-@media (max-width: 900px) {
-  .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "board" "side" "more"; padding: 10px 16px 40px; }
-  .more { max-width: none; grid-template-columns: minmax(0, 1fr); }
-  /* The coach card is below the board here: show the coach badge. */
-  .coach-badge:not([hidden]) { display: inline-block; }
+.tabbar button {
+  flex: 0 1 calc(var(--col) / 3); height: var(--tabbar); position: relative;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  background: none; border: 0; border-radius: 0; padding: 4px 0 2px;
+  font-size: 11.5px; font-weight: 600; color: var(--muted);
 }
+.tabbar button:hover:not(:disabled) { background: none; color: var(--ink); }
+.tabbar button[aria-current="page"] { color: var(--accent); }
+.tabbar svg { width: 24px; height: 24px; }
+.tab-dot {
+  position: absolute; top: 6px; left: calc(50% + 9px); min-width: 16px; height: 16px; padding: 0 4px;
+  border-radius: 8px; background: var(--accent); color: var(--accent-ink);
+  font: 700 10px/16px system-ui, sans-serif; font-style: normal;
+}
+
+/* The trainer's home. */
+.today-list { display: grid; gap: 6px; }
+.today-row {
+  display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 10px; text-align: left;
+  padding: 10px 12px; border-radius: 10px;
+}
+.today-row b { font-size: 15px; }
+.today-row .muted { grid-column: 1; font-size: 12.5px; }
+.today-row .go { grid-row: 1 / span 2; grid-column: 2; font-size: 20px; color: var(--accent); }
+.today-row.done { opacity: .6; }
+.train-home .help { display: block; margin: 0 0 8px; font-size: 12.5px; }
+.train-home .row, .more .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.train-home small.help { margin: 8px 0 0; }
 
 /* ---------------------------------------------------------------- board column */
 .board-col { display: flex; flex-direction: column; align-items: center; min-width: 0; }
 .topbar {
-  width: 100%; max-width: min(100%, calc(var(--vh) - 170px)); min-width: min(100%, 420px);
+  width: 100%; max-width: min(100%, calc(var(--vh) - 250px)); min-width: min(100%, 420px);
   display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; flex-wrap: wrap;
 }
 .brand { font-weight: 750; font-size: 20px; letter-spacing: .2px; margin: 0; }
 .brand span { color: var(--accent); font-weight: 600; }
-/* The coach badge: shown only by the single-column layout above, where the
-   coach card is below the board (one rule, so the two can never disagree). */
+/* The coach badge beside the logo: the coach card is below the board. */
 .coach-badge {
   display: none; margin-left: auto; padding: 4px 11px; border-radius: 999px; font-size: 13px; font-weight: 700; letter-spacing: .2px;
   background: var(--pill, #888); border-color: transparent; color: var(--pill-ink, #1d1d1d);
@@ -105,7 +138,7 @@ kbd {
 
 .board-wrap {
   width: 100%;
-  max-width: min(100%, calc(var(--vh) - 170px));
+  max-width: min(100%, calc(var(--vh) - 250px));
   min-width: min(100%, 420px);
   aspect-ratio: 1;
   touch-action: manipulation;
@@ -125,7 +158,7 @@ kbd {
 
 .message {
   /* Two full lines of text (1.45 line height) plus the padding, so a message of up to two lines never moves the controls below. */
-  min-height: calc(2.9em + 8px); width: 100%; max-width: min(100%, calc(var(--vh) - 170px));
+  min-height: calc(2.9em + 8px); width: 100%; max-width: min(100%, calc(var(--vh) - 250px));
   padding: 8px 4px 0; text-align: center; color: var(--muted);
 }
 .message.bad { color: var(--warn); font-weight: 600; }
@@ -158,9 +191,8 @@ button.on:hover:not(:disabled) { background: #ffeca6; }
 .chip.on { background: var(--accent); color: #fff; border-color: var(--accent); }
 
 /* ---------------------------------------------------------------- side */
-.side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .card { background: var(--card); border-radius: 14px; padding: 14px 16px; box-shadow: var(--shadow); }
-.coach { min-height: 300px; } /* room for a typical comment from the start; it grows from there (holdCoachHeight) */
+.coach { min-height: 220px; } /* room for a typical comment from the start; it grows from there (holdCoachHeight) */
 .card h2 { font-size: 15px; margin: 0 0 10px; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .fold-card > summary { cursor: pointer; list-style: none; }
 .fold-card > summary::-webkit-details-marker { display: none; }

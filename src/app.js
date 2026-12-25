@@ -1603,6 +1603,7 @@ function importSGF(text) {
     syncOptions();
     flash('Game loaded in study mode (you play both colours). Step through it and watch the coach.');
     afterChange();
+    setTab('play');
   } catch (e) {
     flash(`Could not load that SGF: ${e.message}`, 'bad');
   }
@@ -1798,7 +1799,7 @@ function setupControls() {
     if (failed.length) $('#josekiNote').textContent = `Не удалось загрузить: ${failed.join(' ')} ` + $('#josekiNote').textContent;
   };
   $('#btnJosekiDel').onclick = async () => { await removeBook(); josekiNote(); render(); };
-  $('#btnDrill').onclick = () => startDrill();
+  $('#btnDrill').onclick = () => { setTab('train', { scroll: false }); startDrill(); };
   $('#drillLevel').onchange = () => trainerNote();
   $('#drillBar').onclick = e => {
     const b = e.target.closest('[data-drill]');
@@ -1807,9 +1808,11 @@ function setupControls() {
     if (ts) ({ hint: tsHint, retry: tsReset, show: tsShow, move: tsShowMove, next: tsNext, exit: () => exitTs() })[act]();
     else if (drill) { if (act === 'next') nextProblem(); else exitDrill(); }
   };
-  $('#btnTs').onclick = () => startTs();
+  $('#btnTs').onclick = () => startTs({ key: $('#tsLevel').value, tag: $('#tsTag').value || 'all' });
+  $('#btnJs').onclick = () => startTs({ key: $('#jsLevel').value });
   $('#tsLevel').onchange = () => tsNote();
   $('#tsTag').onchange = () => tsNote();
+  $('#jsLevel').onchange = () => tsNote();
   $('#fileInput').onchange = async e => {
     const file = e.target.files[0];
     if (file) importSGF(await file.text());
@@ -1857,7 +1860,7 @@ function setupControls() {
 
 // ------------------------------------------------------------------ boot
 
-document.title = `GoYomi · ${N}×${N}`;
+document.title = `Ацуми · ${N}×${N}`;
 { const b = $('.brand span'); if (b) b.textContent = `${N}×${N}`; }
 try { storage.setItem(SIZE_KEY, String(N)); } catch { /* not remembered */ }
 let pending = null;
@@ -1867,20 +1870,17 @@ setupControls();
 setupDialog();
 if (!load()) game = new Game({ komi: settings.komi, handicap: settings.handicap });
 setSoundEnabled(settings.sound);
-// The Settings and Show on board cards fold away; each stays as the player last left it.
-for (const [id, KEY] of [['#settingsCard', 'goYomi.settingsOpen'], ['#showCard', 'goYomi.showOpen'], ['#trainerCard', 'goYomi.trainerOpen']]) {
-  const card = $(id);
-  try { card.open = storage.getItem(KEY) === '1'; } catch { /* closed */ }
-  card.ontoggle = () => { try { storage.setItem(KEY, card.open ? '1' : '0'); } catch { /* not remembered */ } };
-}
 setSpeech(settings.speak);
 syncOptions();
 useCoachEngine();
 afterChange();
 if (restoreScoring && restoreScoring === game.current) enterScoring(true);
-// What was asked for at the size this page was reloaded for.
-if (pending && pending.newGame) startNewGame(pending.newGame);
+// The tab the player was on; what was asked for at the size this page was reloaded for.
+setupTabs();
+if (pending && pending.newGame) { startNewGame(pending.newGame); setTab('play', { scroll: false }); }
 else if (pending && typeof pending.sgf === 'string') importSGF(pending.sgf);
+else if (pending && (pending.ts || pending.drill)) setTab('train', { scroll: false });
+if (pending && pending.drill) { $('#drillLevel').value = pending.drill; startDrill(); }
 
 // ------------------------------------------------------------------ trainer
 
@@ -1937,7 +1937,7 @@ function openProblem() {
   mode = 'play'; scoring = null; resigned = 0; peek = null; armed = null; hintOn = false;
   passWarned = null; locatePt = null; threat = null; scout.cancel();
   afterChange();
-  $('#drillBar').scrollIntoView({ block: 'nearest', behavior: scrollMotion() });
+  sessionTop();
 }
 
 function nextProblem() {
@@ -1952,6 +1952,7 @@ function exitDrill(note) {
   drill = null;
   restoreSaved();
   trainerNote(note);
+  window.scrollTo({ top: 0, behavior: 'instant' });
 }
 
 // Back to the saved game after the trainer or a problem collection.
@@ -1982,6 +1983,7 @@ function renderDrill() {
   const bar = $('#drillBar');
   $('.card.coach').hidden = !!ts;
   document.body.classList.toggle('ts-mode', !!ts);
+  document.body.classList.toggle('in-session', !!(ts || drill));
   if (ts) { renderTs(bar); return; }
   bar.hidden = !drill;
   if (!drill) return;
@@ -2013,12 +2015,13 @@ async function trainerNote(text) {
   const by = DRILL_LEVELS.map(l => [l, due.filter(p => p.level === l.key).length]).filter(([, n]) => n);
   const btn = $('#btnDrill');
   btn.disabled = !list.length;
-  btn.textContent = due.length ? `Решать задачи (${due.length})` : 'Повторить досрочно';
+  btn.textContent = due.length ? `Решать (${due.length})` : list.length ? 'Повторить досрочно' : 'Решать';
   const line = !list.length
     ? `Задач для ${N}×${N} пока нет. Они появятся из ваших ошибок в партиях против ИИ.`
     : `Задач для ${N}×${N}: ${list.length}, на сегодня: ${due.length}` +
       (by.length ? ` (${by.map(([l, n]) => `${l.many} ${n}`).join(', ')})` : '') + '.';
   $('#trainerNote').textContent = text ? `${text} ${line}` : line;
+  renderToday();
 }
 
 // ------------------------------------------------------------------ problem collections
@@ -2026,24 +2029,40 @@ async function trainerNote(text) {
 const TS_COLL = { 'k6000': '6000 задач', 'cho-el': 'Чо Тикун', 'go10k': 'От новичка до 9 дана', 'joseki19': 'Джосеки' };
 const tsLevelName = l => `${TS_COLL[l.coll] || l.coll}: ${l.name}`;
 
-// The collection line in the trainer card: the levels, and how far the player got in the chosen one.
-async function tsNote(text) {
+const isJoseki = l => l.coll === 'joseki19';
+const josekiKey = key => key.startsWith('joseki19|');
+
+// A level select filled once with its levels, keeping the remembered choice.
+function fillLevels(sel, levels, KEY, name) {
+  if (sel.options.length !== levels.length) {
+    const was = sel.value || storage.getItem(KEY);
+    sel.innerHTML = levels.map(l => `<option value="${levelKey(l)}">${name(l)} (${l.count})</option>`).join('');
+    if (was && levels.some(l => levelKey(l) === was)) sel.value = was;
+  }
+  try { storage.setItem(KEY, sel.value); } catch { /* not remembered */ }
+}
+
+// The Задачи and Джосеки cards: their levels, and how far the player got in the chosen one.
+// text goes to the joseki card when joseki is set, else to the problems card.
+async function tsNote(text, joseki = false) {
   const meta = problemsMeta(), sel = $('#tsLevel'), btn = $('#btnTs'), note = $('#tsNote'), tagSel = $('#tsTag');
+  const jsSel = $('#jsLevel'), jsBtn = $('#btnJs'), jsNote = $('#jsNote');
   $('#btnTsLevel').hidden = $('#tsStats').hidden = true;
   if (!meta) {
-    sel.hidden = btn.hidden = true;
-    tagSel.parentElement.hidden = true;
-    note.textContent = 'Сборник задач не загружен. Его файл (problems-19.json.gz) загружается той же кнопкой, что и база джосеки, в настройках.';
+    sel.parentElement.hidden = btn.hidden = tagSel.parentElement.hidden = true;
+    jsSel.parentElement.hidden = jsBtn.hidden = true;
+    note.textContent = jsNote.textContent = 'Сборник не загружен. Его файл (problems-19.json.gz) загружается в разделе «Ещё» → «Загрузить базу или задачи».';
+    renderToday();
     return;
   }
-  sel.hidden = btn.hidden = false;
-  tagSel.parentElement.hidden = false;
-  if (sel.options.length !== meta.levels.length) {
-    const was = sel.value || storage.getItem('goYomi.tsLevel');
-    sel.innerHTML = meta.levels.map(l => `<option value="${levelKey(l)}">${tsLevelName(l)} (${l.count})</option>`).join('');
-    if (was && meta.levels.some(l => levelKey(l) === was)) sel.value = was;
-  }
-  try { storage.setItem('goYomi.tsLevel', sel.value); } catch { /* not remembered */ }
+  const levels = meta.levels.filter(l => !isJoseki(l)), jlevels = meta.levels.filter(isJoseki);
+  sel.parentElement.hidden = btn.hidden = tagSel.parentElement.hidden = !levels.length;
+  jsSel.parentElement.hidden = jsBtn.hidden = !jlevels.length;
+  fillLevels(sel, levels, 'goYomi.tsLevel', tsLevelName);
+  fillLevels(jsSel, jlevels, 'goYomi.jsLevel', l => l.name);
+  const all = await tsProgress(), now = Date.now();
+  const elsewhere = N !== 19 ? ' Решаются на доске 19×19: она откроется сама.' : '';
+
   const key = sel.value, inLevel = allProblems().filter(p => levelKey(p) === key);
   // Topics of this level, with how many problems each has.
   const counts = new Map();
@@ -2056,13 +2075,11 @@ async function tsNote(text) {
   if (tagWas && counts.get(tagWas)) tagSel.value = tagWas;
   try { storage.setItem('goYomi.tsTag', tagSel.value); } catch { /* not remembered */ }
   const tag = tagSel.value, mine = inLevel.filter(p => tag === 'all' || (p.tags || []).includes(tag)), ids = new Set(mine.map(p => p.id));
-  const all = await tsProgress(), prog = all.filter(r => ids.has(r.id)), now = Date.now();
+  const prog = all.filter(r => ids.has(r.id));
   const due = prog.filter(r => r.due <= now).length, solved = prog.filter(r => r.box > 0).length;
-  btn.disabled = N !== 19;
-  let line = N !== 19 ? 'Задачи решаются на доске 19×19: начните там новую партию (New game), чтобы открыть их.'
-    : `Решено ${solved} из ${mine.length}, на повторение сегодня: ${due}.`;
+  let line = levels.length ? `Решено ${solved} из ${mine.length}, на повторение сегодня: ${due}.${elsewhere}` : '';
   // Level advice from the last tries at this level: a suggestion, the player decides.
-  const adv = tsLevelAdvice(allProblems(), meta.levels, key, all), go = $('#btnTsLevel');
+  const adv = levels.length && tsLevelAdvice(allProblems(), meta.levels, key, all), go = $('#btnTsLevel');
   if (adv && adv.dir) {
     const pct = Math.round(adv.rate * 100);
     line += adv.dir === 'up' ? ` Последние ${adv.n} задач уровня: ${pct}% с первой попытки — пора выше.`
@@ -2073,9 +2090,9 @@ async function tsNote(text) {
       go.onclick = () => { sel.value = levelKey(adv.to); tagSel.value = 'all'; tsNote(); };
     }
   }
-  note.textContent = text ? `${text} ${line}` : line;
+  note.textContent = text && !joseki ? `${text} ${line}` : line;
   // Where the player goes wrong: first-try results by topic, last 30 days, all levels.
-  const stats = tagStats(allProblems(), all, { now }), box = $('#tsStats');
+  const stats = tagStats(allProblems().filter(p => !isJoseki(p)), all, { now }), box = $('#tsStats');
   if (stats.length) {
     box.hidden = false;
     setHTML(box, '<p class="fb-part"><b>Где я ошибаюсь</b> <span class="muted small">с первой попытки, за 30 дней</span></p><ul class="ts-stats">' +
@@ -2084,16 +2101,106 @@ async function tsNote(text) {
         return `<li><span>${s.name}</span><span class="ts-bar"><i style="width:${pct}%"></i></span><span class="muted small">${s.ok} из ${s.tries} · ${pct}%</span></li>`;
       }).join('') + '</ul>');
   }
+
+  // Joseki: lines passed and due in the chosen level.
+  if (jlevels.length) {
+    const jids = new Set(allProblems().filter(p => levelKey(p) === jsSel.value).map(p => p.id));
+    const jprog = all.filter(r => jids.has(r.id));
+    const jline = `Пройдено ${jprog.filter(r => r.box > 0).length} из ${jids.size}, на повторение сегодня: ${jprog.filter(r => r.due <= now).length}.${elsewhere}`;
+    jsNote.textContent = text && joseki ? `${text} ${jline}` : jline;
+  } else jsNote.textContent = 'В загруженном сборнике нет джосеки.';
+  renderToday(all);
 }
 
-async function startTs() {
-  const key = $('#tsLevel').value, tag = $('#tsTag').value || 'all';
+// Opens a collection level; the collections are 19×19, so another board size
+// reloads the page at 19×19 first (pending.ts).
+async function startTs({ key, tag = 'all' }) {
+  if (!key) return;
+  if (N !== 19) { switchSize(19, { ts: { key, tag } }); return; }
   const queue = tsQueue(allProblems(), key, await tsProgress(), { tag });
-  if (!queue.length) { tsNote('Новых задач на этом уровне нет, а повторения ещё не подошли.'); return; }
+  if (!queue.length) { tsNote('Новых задач на этом уровне нет, а повторения ещё не подошли.', josekiKey(key)); return; }
   const human = ts ? ts.human : drill ? drill.human : settings.human;
   if (drill) { settings.human = drill.human; drill = null; }
   ts = { queue, index: 0, key, tag, human };
+  setTab('train', { scroll: false });
   openTs();
+}
+
+// ------------------------------------------------------------------ tabs
+
+// Игра, Тренажёр, Ещё: body[data-tab] and body.in-session (renderDrill) decide what shows (style.css).
+// (Functions, not constants: the boot code above runs before this part of the module.)
+function setTab(t, { scroll = true } = {}) {
+  if (!['play', 'train', 'more'].includes(t)) t = 'play';
+  // The board is shared: going back to the game ends a trainer session (the saved game comes back).
+  if (t === 'play' && ts) exitTs();
+  else if (t === 'play' && drill) exitDrill();
+  document.body.dataset.tab = t;
+  for (const b of document.querySelectorAll('#tabbar [data-tab]')) {
+    if (b.dataset.tab === t) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  }
+  try { storage.setItem('atsumi.tab', t); } catch { /* not remembered */ }
+  if (scroll) window.scrollTo({ top: 0, behavior: 'instant' });
+}
+
+function setupTabs() {
+  $('#tabbar').onclick = e => {
+    const b = e.target.closest('[data-tab]');
+    if (b) setTab(b.dataset.tab);
+  };
+  let t = 'play';
+  try { t = storage.getItem('atsumi.tab') || 'play'; } catch { /* the game */ }
+  setTab(t, { scroll: false });
+}
+
+// A new problem: back to the top, where the board is.
+function sessionTop() {
+  if (document.body.dataset.tab !== 'train') setTab('train', { scroll: false });
+  window.scrollTo({ top: 0, behavior: scrollMotion() });
+}
+
+// На сегодня: what is due in each part of the trainer, one tap to start it.
+async function renderToday(progress) {
+  const run = renderToday.run = (renderToday.run || 0) + 1, now = Date.now(), rows = [];
+  let dueAll = 0;
+  for (const size of SIZES) {
+    const list = await problemsFor(size), due = list.filter(p => p.due <= now).length;
+    dueAll += due;
+    if (list.length) rows.push({
+      title: `Мои ошибки ${size}×${size}`, done: !due,
+      sub: due ? `на повторение: ${due}` : `всего ${list.length}, на сегодня всё`,
+      go: () => size === N ? startDrill() : switchSize(size, { drill: $('#drillLevel').value }),
+    });
+  }
+  const meta = problemsMeta();
+  if (meta) {
+    progress = progress || await tsProgress();
+    const by = new Map(progress.map(r => [r.id, r]));
+    for (const [sel, tagSel, label] of [[$('#tsLevel'), $('#tsTag'), 'Задачи'], [$('#jsLevel'), null, 'Джосеки']]) {
+      const key = sel.value, lv = meta.levels.find(l => levelKey(l) === key);
+      if (!lv) continue;
+      const tag = tagSel ? tagSel.value || 'all' : 'all';
+      const q = tsQueue(allProblems(), key, progress, { now, tag }), due = q.filter(p => by.has(p.id)).length;
+      dueAll += due;
+      rows.push({
+        title: `${label} · ${lv.name}`, done: !q.length,
+        sub: q.length ? [due && `повторить ${due}`, q.length - due && `новых ${q.length - due}`].filter(Boolean).join(', ') : 'на сегодня всё',
+        go: () => startTs({ key, tag }),
+      });
+    }
+  }
+  if (run !== renderToday.run) return;
+  const box = $('#todayList');
+  setHTML(box, rows.length
+    ? rows.map((r, i) => `<button type="button" class="today-row${r.done ? ' done' : ''}" data-i="${i}"><b>${r.title}</b><span class="go">›</span><span class="muted">${r.sub}</span></button>`).join('')
+    : '<p class="muted help">Пока пусто. Сыграйте партию против ИИ — ваши ошибки станут задачами здесь. Сборник задач и джосеки загружаются в разделе «Ещё».</p>');
+  box.onclick = e => {
+    const b = e.target.closest('[data-i]');
+    if (b && rows[b.dataset.i]) rows[b.dataset.i].go();
+  };
+  const dot = $('#trainDot');
+  dot.hidden = !dueAll;
+  dot.textContent = dueAll > 99 ? '99+' : String(dueAll);
 }
 
 function openTs() {
@@ -2108,7 +2215,7 @@ function openTs() {
   passWarned = null; locatePt = null; threat = null; scout.cancel();
   view.setView(p.view);
   render();
-  $('#drillBar').scrollIntoView({ block: 'nearest', behavior: scrollMotion() });
+  sessionTop();
 }
 
 const tsMove = m => (!m || m === 'tt' ? PASS : sgfPt(m));
@@ -2267,9 +2374,11 @@ function exitTs(note) {
   if (!ts) return;
   clearTimeout(ts.timer);
   settings.human = ts.human;
+  const joseki = josekiKey(ts.key);
   ts = null;
   restoreSaved();
-  tsNote(note);
+  tsNote(note, joseki);
+  window.scrollTo({ top: 0, behavior: 'instant' });
 }
 
 // The line under the board: on a phone the problem card is below it, so the
@@ -2331,7 +2440,7 @@ async function josekiNote(text) {
 }
 loadBook().then(() => { josekiNote(); render(); }, () => josekiNote());
 trainerNote().catch(() => {});
-loadProblems().then(() => tsNote(), () => tsNote());
+loadProblems().then(() => tsNote(), () => tsNote()).then(() => { if (pending && pending.ts && N === 19) startTs(pending.ts); });
 
 // Offline copy of the game (sw.js), for the home screen web app. Not on file:
 // pages, and quietly skipped where the browser refuses it.
