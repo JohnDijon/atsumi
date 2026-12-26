@@ -976,6 +976,7 @@ function renderBoard() {
   s.coord = hoverPt; // the point under the pointer or keyboard cursor, stone or not
   if (locatePt !== null) s.locate = locatePt;
   if (ts && ts.hint && ts.nodes && !ts.busy) s.area = ts.hint.area;
+  if (drill && drill.hint && game.current === drill.start) s.area = drill.hint.area;
   view.render(s);
 }
 
@@ -1806,7 +1807,7 @@ function setupControls() {
     if (!b) return;
     const act = b.dataset.drill;
     if (ts) ({ hint: tsHint, retry: tsReset, show: tsShow, move: tsShowMove, next: tsNext, exit: () => exitTs() })[act]();
-    else if (drill) { if (act === 'next') nextProblem(); else exitDrill(); }
+    else if (drill) { if (act === 'hint') drillHint(); else if (act === 'next') nextProblem(); else exitDrill(); }
   };
   $('#btnTs').onclick = () => startTs({ key: $('#tsLevel').value, tag: $('#tsTag').value || 'all' });
   $('#btnJs').onclick = () => startTs({ key: $('#jsLevel').value });
@@ -1884,12 +1885,12 @@ if (pending && pending.drill) { $('#drillLevel').value = pending.drill; startDri
 
 // ------------------------------------------------------------------ trainer
 
-// The player's Mistake or Blunder in a game against the AI becomes a problem:
+// The player's Blunder (Грубая ошибка) in a game against the AI becomes a problem:
 // the position before it, to find a better move in later (trainer.js).
 function collectProblem(node) {
   const g = node.grade, p = node.parent;
   if (drill || !settings.human || node.color !== settings.human || node.move === PASS || g.bestMove === PASS) return;
-  if (g.grade !== 'mistake' && g.grade !== 'blunder') return;
+  if (g.grade !== 'blunder') return;
   const moves = [];
   for (let n = p; n.parent; n = n.parent) moves.unshift(n.move);
   const e = p.analysisDone && entryFor(p.analysis, g.bestMove), now = Date.now();
@@ -1932,7 +1933,7 @@ function openProblem() {
   stopCoach();
   resetCoachHeight();
   game = g;
-  Object.assign(drill, { problem: p, start: g.current, result: null });
+  Object.assign(drill, { problem: p, start: g.current, result: null, hint: null });
   settings.human = p.color;
   mode = 'play'; scoring = null; resigned = 0; peek = null; armed = null; hintOn = false;
   passWarned = null; locatePt = null; threat = null; scout.cancel();
@@ -1968,6 +1969,23 @@ function restoreSaved() {
   afterChange();
 }
 
+// The hint: the area of the coach's move (green on the board) and, when the
+// coach can say it without naming the point, what the move does. Counts as help.
+function drillHint() {
+  if (!drill || drill.hint) return;
+  const p = drill.problem, best = p.best;
+  if (best == null || best === PASS) return;
+  drill.start.helped = true;
+  let why = hintReason(drill.start.board, best, { level: coachLevel(), you: p.color });
+  why = why && why.replace(/^[A-Z]\d+: /, '');
+  if (why && hideAnswer([why], [best]).length === 0) why = null;
+  drill.hint = {
+    area: hintArea(ptSgf(best), 5, N),
+    text: 'Подсказка: ход сильнее — в зелёной области.' + (why ? ` Что он даёт: ${why[0].toLowerCase()}${why.slice(1)}` : ''),
+  };
+  render();
+}
+
 // The first graded try from the problem's position decides when it comes back.
 function drillGraded(node) {
   if (!drill || drill.result || node.parent !== drill.start || node.color !== drill.problem.color) return;
@@ -1990,7 +2008,8 @@ function renderDrill() {
   const p = drill.problem, lv = DRILL_LEVELS.find(l => l.key === p.level);
   const who = p.color === BLACK ? 'чёрных' : 'белых';
   let html = `<h2>Тренажёр <span class="muted small">задача ${drill.index + 1} из ${drill.queue.length} · ${lv ? lv.label : ''}</span></h2>`;
-  html += `<p>Ход ${who}. В партии здесь был сделан слабый ход. Найдите ход сильнее.</p>`;
+  html += `<p>Ход ${who}. В партии здесь была грубая ошибка. Найдите ход сильнее.</p>`;
+  if (drill.hint) html += `<p class="ts-hint">${drill.hint.text}</p>`;
   if (drill.result) {
     const lost = p.loss != null ? ` (потеря около ${p.loss.toFixed(1)} очка)` : '';
     const days = INTERVALS[p.box];
@@ -2004,7 +2023,8 @@ function renderDrill() {
     html += `<p class="muted">В партии было сыграно ${ptName(p.played)}${lost}.${open ? ` Тренер предлагал ${ptName(p.best)}.` : ''}</p>`;
   }
   const last = drill.index + 1 >= drill.queue.length;
-  html += `<div class="row"><button data-drill="next">${last ? 'Закончить' : 'Следующая задача'}</button><button data-drill="exit">Выйти из тренажёра</button></div>`;
+  const hint = !drill.hint && !drill.result && drill.problem.best != null && drill.problem.best !== PASS ? '<button data-drill="hint">Подсказка</button>' : '';
+  html += `<div class="row">${hint}<button data-drill="next">${last ? 'Закончить' : 'Следующая задача'}</button><button data-drill="exit">Выйти</button></div>`;
   setHTML(bar, html);
 }
 
