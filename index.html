@@ -6,6 +6,7 @@
 <title>Ацуми · 9×9</title>
 <meta name="description" content="Ацуми: го с тренером, который объясняет каждый ход. Партии против ИИ на досках 9×9, 13×13 и 19×19, задачи и джосеки.">
 <meta name="theme-color" content="#dcb066">
+<script>try { var t = localStorage.getItem('atsumi.theme'); if (t === 'book' || t === 'night') document.documentElement.dataset.theme = t; } catch (e) {}</script>
 <link rel="canonical" href="https://johndijon.github.io/atsumi/">
 
 <meta property="og:type" content="website">
@@ -109,7 +110,7 @@
 
     <section class="card" id="mistakesCard">
       <h2>Мои ошибки</h2>
-      <p class="muted help">Ваши грубые ошибки из партий против ИИ становятся задачами: найдите ход сильнее. «Подсказка» покажет область, где он. Решённая задача возвращается через растущие промежутки (1, 3, 7, 16 дней…), нерешённая — завтра.</p>
+      <p class="muted help">Ваши грубые ошибки из партий против ИИ становятся задачами: найдите ход сильнее. «Подсказка» покажет область, где он, «Показать ход» — сам ход (тогда задача вернётся завтра). Решённая задача возвращается через растущие промежутки (1, 3, 7, 16 дней…), нерешённая — завтра.</p>
       <div class="settings">
         <label>Сложность <select id="drillLevel">
           <option value="all">Все</option>
@@ -172,6 +173,7 @@
         <small class="muted help">After a mistake the coach keeps its move to itself: try again, or ask for the answer.</small>
         <label class="inline"><input type="checkbox" id="optLadder"> Change AI strength after each game</label>
         <small class="muted help">Win and the next game is a level up; lose and it's a level down.</small>
+        <label>Оформление <select id="optTheme"><option value="">Как в системе</option><option value="book">Книга (светлое)</option><option value="night">Ночь (тёмное)</option></select></label>
         <label class="inline"><input type="checkbox" id="optSound"> Sound</label>
         <label class="inline"><input type="checkbox" id="optShortcuts"> Single-key shortcuts</label>
         <small class="muted help">Letter keys like H (hint) and P (pass). Turn off if they get pressed by accident, say by speech input.</small>

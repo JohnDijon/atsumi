@@ -319,9 +319,28 @@ function playMove(move, { human = false, news = '' } = {}) {
   return true;
 }
 
-function onClick(p) {
+// 19×19 on a touch screen: the first tap puts a ghost stone and a magnifier on
+// the point, a second tap there plays; a tap elsewhere moves the ghost.
+let tapAt = null;            // { p, node } — the first tap, for the position it was made in
+function firstTap(p, kind) {
+  if (kind !== 'touch' || N !== 19 || mode === 'score') return false;
+  if (tapAt && tapAt.p === p && tapAt.node === game.current) { clearTap(); return false; }
+  tapAt = { p, node: game.current };
+  hoverPt = p; hoverByKey = false;
+  renderBoard();
+  renderStatus();
+  return true;
+}
+function clearTap() {
+  if (!tapAt) return;
+  tapAt = null;
+  view.loupe(null);
+}
+
+function onClick(p, kind = 'mouse') {
   if (swallowClick) { swallowClick = false; return; }
   if (armed) { disarm(); return; } // (keyboard) the board only ends the preview
+  if (firstTap(p, kind)) return;
   if (ts) { tsClick(p); return; }
   if (mode === 'score') { toggleDead(p); return; }
   if (aiNode) { flash('Hold on, the AI is thinking…'); return; }
@@ -339,6 +358,7 @@ function onClick(p) {
 }
 
 function onHover(p, byKey = false) {
+  if (tapAt) clearTap(); // a mouse or the keyboard took over
   hoverPt = p; hoverByKey = byKey;
   renderBoard();
   renderStatus();
@@ -973,11 +993,15 @@ function renderBoard() {
   }
   if (s.pv) s.liberties = false; // numbered continuation stones would be confused with liberty counts
   else if (!ts) s.hover = hoverInfo();
+  // The first tap's ghost stone, collection problems included (they show no other previews).
+  if (tapAt && tapAt.node !== node) clearTap();
+  if (tapAt && !s.hover && b.color[tapAt.p] === EMPTY) s.hover = { p: tapAt.p, color: b.toPlay, ok: true };
   s.coord = hoverPt; // the point under the pointer or keyboard cursor, stone or not
   if (locatePt !== null) s.locate = locatePt;
   if (ts && ts.hint && ts.nodes && !ts.busy) s.area = ts.hint.area;
   if (drill && drill.hint && game.current === drill.start) s.area = drill.hint.area;
   view.render(s);
+  if (tapAt) view.loupe(tapAt.p);
 }
 
 function renderPlayers() {
@@ -1677,6 +1701,7 @@ function syncOptions() {
   $('#optLadder').checked = settings.ladder;
   $('#optSpeak').checked = settings.speak;
   $('#optSound').checked = settings.sound;
+  $('#optTheme').value = document.documentElement.dataset.theme || '';
   $('#optShortcuts').checked = settings.shortcuts;
   $('#toggles').querySelectorAll('input').forEach(i => { i.checked = !!settings.show[i.dataset.key]; });
 }
@@ -1722,6 +1747,11 @@ function setupControls() {
   // In problem mode the line under the board points to the explanation: a tap goes there.
   $('#message').onclick = () => { if (ts && ts.text) $('#drillBar').scrollIntoView({ behavior: scrollMotion(), block: 'start' }); };
   $('#optShortcuts').onchange = e => { settings.shortcuts = e.target.checked; save(); };
+  $('#optTheme').onchange = e => {
+    const t = e.target.value;
+    if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
+    try { if (t) storage.setItem('atsumi.theme', t); else storage.removeItem('atsumi.theme'); } catch { /* not kept */ }
+  };
   $('#optSound').onchange = e => { settings.sound = e.target.checked; setSoundEnabled(settings.sound); save(); if (settings.sound) playSound('stone'); };
   $('#optSpeak').onchange = e => { settings.speak = e.target.checked; setSpeech(settings.speak); save(); announce(settings.speak ? 'Speech on.' : 'Speech off.'); };
   if (!speechAvailable()) { $('#optSpeak').disabled = true; $('#speakNote').hidden = false; }
@@ -1807,7 +1837,7 @@ function setupControls() {
     if (!b) return;
     const act = b.dataset.drill;
     if (ts) ({ hint: tsHint, retry: tsReset, show: tsShow, move: tsShowMove, next: tsNext, exit: () => exitTs() })[act]();
-    else if (drill) { if (act === 'hint') drillHint(); else if (act === 'next') nextProblem(); else exitDrill(); }
+    else if (drill) ({ hint: drillHint, move: drillShowMove, next: nextProblem, exit: () => exitDrill() })[act]();
   };
   $('#btnTs').onclick = () => startTs({ key: $('#tsLevel').value, tag: $('#tsTag').value || 'all' });
   $('#btnJs').onclick = () => startTs({ key: $('#jsLevel').value });
@@ -1933,7 +1963,7 @@ function openProblem() {
   stopCoach();
   resetCoachHeight();
   game = g;
-  Object.assign(drill, { problem: p, start: g.current, result: null, hint: null });
+  Object.assign(drill, { problem: p, start: g.current, result: null, hint: null, shown: false });
   settings.human = p.color;
   mode = 'play'; scoring = null; resigned = 0; peek = null; armed = null; hintOn = false;
   passWarned = null; locatePt = null; threat = null; scout.cancel();
@@ -1986,6 +2016,18 @@ function drillHint() {
   render();
 }
 
+// Show the move: plays the coach's move for the player from the problem's position.
+// It counts as help: the problem comes back tomorrow.
+function drillShowMove() {
+  if (!drill || drill.result || aiNode) return;
+  const best = drill.problem.best;
+  if (best == null || best === PASS) return;
+  if (game.current !== drill.start) goTo(drill.start, { verdict: false });
+  drill.start.helped = true;
+  drill.shown = true;
+  playMove(best, { human: true });
+}
+
 // The first graded try from the problem's position decides when it comes back.
 function drillGraded(node) {
   if (!drill || drill.result || node.parent !== drill.start || node.color !== drill.problem.color) return;
@@ -2016,7 +2058,7 @@ function renderDrill() {
     html += drill.result === 'solved'
       ? `<p><b>Решено с первой попытки!</b> Задача вернётся через ${days} ${ruPlural(days, 'день', 'дня', 'дней')}.</p>`
       : drill.result === 'helped'
-        ? '<p>Решено с подсказкой: задача вернётся завтра.</p>'
+        ? (drill.shown ? '<p>Ход показан: задача вернётся завтра.</p>' : '<p>Решено с подсказкой: задача вернётся завтра.</p>')
         : '<p>Не с первой попытки: задача вернётся завтра. Попробуйте ещё или посмотрите ответ в разборе ниже.</p>';
     // The coach's move only once it's found or shown: until then the coach's card asks to find it.
     const open = drill.result === 'solved' || drill.result === 'helped' || drill.start.children.some(c => c.revealed);
@@ -2024,7 +2066,8 @@ function renderDrill() {
   }
   const last = drill.index + 1 >= drill.queue.length;
   const hint = !drill.hint && !drill.result && drill.problem.best != null && drill.problem.best !== PASS ? '<button data-drill="hint">Подсказка</button>' : '';
-  html += `<div class="row">${hint}<button data-drill="next">${last ? 'Закончить' : 'Следующая задача'}</button><button data-drill="exit">Выйти</button></div>`;
+  const show = !drill.result && drill.problem.best != null && drill.problem.best !== PASS ? '<button data-drill="move">Показать ход</button>' : '';
+  html += `<div class="row">${hint}${show}<button data-drill="next">${last ? 'Закончить' : 'Следующая задача'}</button><button data-drill="exit">Выйти</button></div>`;
   setHTML(bar, html);
 }
 

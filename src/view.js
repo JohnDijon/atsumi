@@ -84,12 +84,17 @@ export class BoardView {
       if (Math.hypot(gx - x, gy - y) > 0.55) return null;
       return pt(x, y);
     };
+    // Touch has no hover: a finger's move/leave mustn't clear a ghost stone the app
+    // put down on the first tap (19×19 asks for a second tap to play).
+    let lastKind = 'mouse';
+    this.svg.addEventListener('pointerdown', e => { lastKind = e.pointerType || 'mouse'; });
     this.svg.addEventListener('pointermove', e => {
+      if (e.pointerType === 'touch') return;
       const p = pointAt(e);
       if (p !== this.hoverPt) { this.hoverPt = p; onHover(p); }
     });
-    this.svg.addEventListener('pointerleave', () => { this.hoverPt = null; onHover(null); });
-    this.svg.addEventListener('click', e => { const p = pointAt(e); if (p !== null) onClick(p); });
+    this.svg.addEventListener('pointerleave', e => { if (e.pointerType === 'touch') return; this.hoverPt = null; onHover(null); });
+    this.svg.addEventListener('click', e => { const p = pointAt(e); if (p !== null) onClick(p, lastKind); });
     this.onHover = onHover;
     this.onCursor = onCursor;
     this.cursor = null;
@@ -111,6 +116,28 @@ export class BoardView {
       e.preventDefault();
       e.stopPropagation();
     });
+  }
+
+  // The magnifier: a round close-up of the board around p, in the corner away
+  // from the finger (null hides it). Drawn from the board as it is now.
+  loupe(p) {
+    if (!this.loupeEl) {
+      this.loupeEl = document.createElement('div');
+      this.loupeEl.className = 'loupe';
+      this.loupeEl.setAttribute('aria-hidden', 'true');
+      this.el.appendChild(this.loupeEl);
+    }
+    const el = this.loupeEl;
+    if (p == null || p === PASS) { el.hidden = true; el.textContent = ''; return; }
+    const r = CELL * 2.4, c = this.svg.cloneNode(true);
+    c.setAttribute('viewBox', `${X(p) - r} ${Y(p) - r} ${2 * r} ${2 * r}`);
+    c.removeAttribute('tabindex');
+    c.removeAttribute('role');
+    c.removeAttribute('aria-label');
+    el.replaceChildren(c);
+    el.classList.toggle('left', ptX(p) >= N / 2);
+    el.classList.toggle('low', ptY(p) < N / 2);
+    el.hidden = false;
   }
 
   // Shows only part of the board, [x0, y0, x1, y1] in points (inclusive), as a

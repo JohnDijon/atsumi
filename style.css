@@ -18,8 +18,9 @@
   --vh: 100vh;
 }
 @supports (height: 100svh) { :root { --vh: 100svh; } }
+/* Themes: «Книга» (light, data-theme=book), «Ночь» (dark, data-theme=night), or as the system (no attribute). */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="book"]) {
     --bg: #1b1916;
     --card: #25221e;
     --ink: #ece6da;
@@ -31,6 +32,18 @@
     --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 6px 20px rgba(0, 0, 0, .25);
     color-scheme: dark;
   }
+}
+:root[data-theme="night"] {
+  --bg: #1b1916;
+  --card: #25221e;
+  --ink: #ece6da;
+  --muted: #a39a8b;
+  --line: #3a352e;
+  --accent: #d7674c;
+  --btn: #2f2b26;
+  --btn-hover: #3a352f;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 6px 20px rgba(0, 0, 0, .25);
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -143,6 +156,13 @@ body:not([data-tab="more"]) .more { display: none; }
   aspect-ratio: 1;
   touch-action: manipulation;
 }
+.board-wrap { position: relative; }
+/* 19×19 touch: the close-up shown after the first tap (the second plays). */
+.loupe { position: absolute; top: 6px; right: 6px; width: 36%; aspect-ratio: 1; border-radius: 50%; overflow: hidden;
+  border: 3px solid #fff; box-shadow: 0 6px 18px rgba(0, 0, 0, .35); pointer-events: none; z-index: 5; background: #dcb35c; }
+.loupe.left { right: auto; left: 6px; }
+.loupe.low { top: auto; bottom: 6px; }
+.loupe .board-svg { border-radius: 0; box-shadow: none; }
 .board-svg { width: 100%; height: 100%; display: block; border-radius: 10px; box-shadow: 0 10px 30px rgba(70, 40, 5, .25); cursor: pointer; user-select: none; }
 .board-svg text { font-family: system-ui, sans-serif; }
 .stone-num { text-anchor: middle; dominant-baseline: central; font-weight: 700; pointer-events: none; }
@@ -252,8 +272,9 @@ button.on:hover:not(:disabled) { background: #ffeca6; }
 .g-black { fill: #2d2a26; opacity: .12; }
 .g-white { fill: #fff; opacity: .6; }
 @media (prefers-color-scheme: dark) {
-  .g-white { opacity: .14; } /* keep the light win-rate line readable on the graph's lower band */
+  :root:not([data-theme="book"]) .g-white { opacity: .14; } /* keep the light win-rate line readable on the graph's lower band */
 }
+:root[data-theme="night"] .g-white { opacity: .14; }
 .g-mid { stroke: var(--muted); stroke-dasharray: 4 4; opacity: .5; }
 .g-cur { stroke: var(--accent); stroke-width: 2; }
 .g-wr { fill: none; stroke: var(--ink); stroke-width: 2; }
